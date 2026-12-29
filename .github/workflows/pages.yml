@@ -1,0 +1,41 @@
+name: نشر نسخة الويب
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: تنزيل نسخة الويب من آخر إصدار
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.event.release.tag_name }}"
+          [ -z "$TAG" ] && TAG=$(gh release view -R "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          # انتظار رفع ملف الويب (قد يُنشر الإصدار قبل اكتمال رفع كل الملفات)
+          for i in $(seq 1 40); do
+            gh release download "$TAG" -R "$GITHUB_REPOSITORY" --pattern 'mawsoaa-web*.zip' --clobber && break
+            echo "بانتظار ملف الويب..."; sleep 30
+          done
+          ls mawsoaa-web*.zip
+          mkdir site && cd site && unzip -q ../mawsoaa-web*.zip && ls | head
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
